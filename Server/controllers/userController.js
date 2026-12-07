@@ -1,71 +1,122 @@
-import UserModel from "../models/UserModel";
+import bcrypt from "bcryptjs";
+import { signAccessToken } from "../config/authToken.js";
+import UserModel from "../models/UserModel.js";
 
-export const getUserData = async (req,res) =>{
-    try {
-        const user = await UserModel.findById(req.userId);
-        if(!user){
-            return res.json({
-                success: false,
-                message: "User is not found"
-            });
-        }
-        res.json({
-            success:true,
-            userData:{
-                name: user.name,
-                isAccountVerified: user.isAccountVerified,
-                role: user.role,
-                email: user.email,
-                isMember: user.isMember,
-            }
-        })
-    } catch (error) {
-        return res.json({
-            success: false,
-            message: error.message
-        });
-    }
+const emailCollation = { locale: "en", strength: 2 };
+const passwordRounds = 12;
+
+function readEmail(value) {
+  const email = typeof value === "string" ? value.trim() : "";
+  return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email) ? email : null;
 }
 
-export const updateUserName = async (req, res) => {
-    try {
-        if (!req.userId) {
-            return res.json({
-                success: false,
-                message: "Authentication is required"
-            });
-        }
+function userData(user) {
+  return {
+    name: user.name,
+    email: user.email,
+    isAccountVerified: user.isAccountVerified,
+    role: user.role,
+    isMember: user.isMember,
+  };
+}
 
-        const { name } = req.body ?? {};
-        if (typeof name !== "string" || !name.trim()) {
-            return res.json({
-                success: false,
-                message: "Name must be a non-empty string"
-            });
-        }
+function emailUnavailable(res) {
+  return res.status(409).json({ success: false, message: "That email is already registered." });
+}
 
-        const user = await UserModel.findByIdAndUpdate(
-            req.userId,
-            { $set: { name: name.trim() } },
-            { new: true, runValidators: true }
-        );
+async function findUserForLogin(email) {
+  const exactMatch = await UserModel.findOne({ email }).select("+password");
+  if (exactMatch) {
+    return exactMatch;
+  }
 
-        if (!user) {
-            return res.json({
-                success: false,
-                message: "User is not found"
-            });
-        }
+  const matches = await UserModel.find({ email })
+    .collation(emailCollation)
+    .select("+password")
+    .limit(2);
 
-        return res.json({
-            success: true,
-            message: "Name updated successfully",
-            userData: { name: user.name }
-        });
-    } catch (error) {
-        return res.json({
-            success: false,
-            message: error.message
-        });
+  return matches.length === 1 ? matches[0] : null;
+}
+
+export async function registerUser(req, res) {
+  const { name, email: rawEmail, password } = req.body ?? {};
+  const email = readEmail(rawEmail)?.toLowerCase();
+
+  if (typeof name !== "string" || !name.trim() || !email) {
+    return res.status(400).json({ success: false, message: "A name and valid email are required." });
+  }
+
+  if (typeof password !== "string" || bcrypt.truncates(password) || [...password].length < 12) {
+    return res.status(400).json({
+      success: false,
+      message: "Password must be at least 12 characters and at most 72 UTF-8 bytes.",
+    });
+  }
+
+  if (await UserModel.exists({ email }).collation(emailCollation)) {
+    return emailUnavailable(res);
+  }
+
+  const user = new UserModel({
+    name: name.trim(),
+    email,
+    password: await bcrypt.hash(password, passwordRounds),
+  });
+  const token = signAccessToken(user._id);
+
+  try {
+    await user.save();
+  } catch (error) {
+    if (error.code === 11000) {
+      return emailUnavailable(res);
     }
-};
+
+    throw error;
+  }
+
+  return res.status(201).json({ success: true, token, userData: userData(user) });
+}
+
+export async function loginUser(req, res) {
+  const { email: rawEmail, password } = req.body ?? {};
+  const email = readEmail(rawEmail);
+
+  if (!email || typeof password !== "string" || !password || bcrypt.truncates(password)) {
+    return res.status(400).json({ success: false, message: "A valid email and password are required." });
+  }
+
+  const user = await findUserForLogin(email);
+  if (!user?.password || !(await bcrypt.compare(password, user.password))) {
+    return res.status(401).json({ success: false, message: "Invalid email or password." });
+  }
+
+  const token = signAccessToken(user._id);
+  return res.json({ success: true, token, userData: userData(user) });
+}
+
+export function getUserData(req, res) {
+  return res.json({ success: true, userData: userData(req.user) });
+}
+
+export async function updateUserName(req, res) {
+  const { name } = req.body ?? {};
+  if (typeof name !== "string" || !name.trim()) {
+    return res.status(400).json({ success: false, message: "Name must be a non-empty string." });
+  }
+
+  const user = await UserModel.findByIdAndUpdate(
+    req.userId,
+    { $set: { name: name.trim() } },
+    { returnDocument: "after", runValidators: true },
+  ).select("name");
+
+  if (!user) {
+    return res.status(404).json({ success: false, message: "User was not found." });
+  }
+
+  return res.json({
+    success: true,
+    message: "Name updated successfully.",
+    userData: { name: user.name },
+  });
+}

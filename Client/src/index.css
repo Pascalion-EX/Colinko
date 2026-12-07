@@ -1,0 +1,29 @@
+@import "tailwindcss";
+
+:root {
+  --color-cream: #f7efdf;
+  --color-cream-light: #fff8ec;
+  --color-ink: #201a17;
+  --color-ink-muted: #6d5849;
+  --color-ink-border: #92806e;
+  --color-burnt-orange: #9f411e;
+  --color-burnt-orange-deep: #803315;
+  --color-burnt-orange-light: #d66e3a;
+  --font-ui: "Avenir Next", Avenir, system-ui, sans-serif;
+  --control-radius: 6px;
+
+  color: var(--color-ink);
+  background: var(--color-cream);
+  color-scheme: light;
+  font: 1rem/1.5 var(--font-ui);
+}
+
+::selection {
+  color: var(--color-cream-light);
+  background: var(--color-burnt-orange);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-burnt-orange);
+  outline-offset: 3px;
+}
