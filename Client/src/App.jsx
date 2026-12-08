@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import './App.css'
 import AccountPanel from './AccountPanel.jsx'
+import VerificationForm from './VerificationForm.jsx'
 
 function validateCredentials({ name, email, password }, isLogin) {
   const errors = {}
@@ -34,26 +35,35 @@ function App() {
   const [requestError, setRequestError] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [accountEmail, setAccountEmail] = useState('')
+  const [verification, setVerification] = useState(null)
   const [accessToken, setAccessToken] = useState('')
   const heading = useRef(null)
   const restoreFormFocus = useRef(false)
 
   useEffect(() => {
-    document.title = `${pageTitle} | Colinko`
-  }, [pageTitle])
+    const title = verification ? 'Verify your email' : pageTitle
+    document.title = `${title} | Colinko`
+  }, [pageTitle, verification])
 
   useEffect(() => {
-    if (accountEmail || restoreFormFocus.current) {
+    if (restoreFormFocus.current) {
       heading.current?.focus()
       restoreFormFocus.current = false
     }
-  }, [accountEmail, accessToken])
+  }, [accessToken])
 
   function signOut() {
     restoreFormFocus.current = true
     setShowPassword(false)
     setAccessToken('')
+  }
+
+  function finishVerification(token) {
+    if (!isLogin) {
+      window.history.replaceState(null, '', '/login')
+    }
+    setVerification(null)
+    setAccessToken(token)
   }
 
   function clearError(event) {
@@ -94,7 +104,7 @@ function App() {
       })
 
       if (!isLogin && response.status === 409) {
-        setErrors({ email: 'This email is already registered. Try a different email address.' })
+        setErrors({ email: 'This email is already registered. Sign in to continue.' })
         form.elements.namedItem('email').focus()
         return
       }
@@ -105,10 +115,15 @@ function App() {
       }
 
       const result = await response.json().catch(() => null)
+      const verificationToken = typeof result?.verificationToken === 'string' ? result.verificationToken : ''
+      const verificationEmail = isLogin ? result?.email : result?.userData?.email
+      const needsVerification = isLogin
+        ? response.status === 403 && result?.code === 'EMAIL_VERIFICATION_REQUIRED'
+        : response.ok && result?.success === true
       if (response.ok && result?.success === true && isLogin && typeof result.token === 'string' && result.token) {
         setAccessToken(result.token)
-      } else if (response.ok && result?.success === true && !isLogin && typeof result.userData?.email === 'string') {
-        setAccountEmail(result.userData.email)
+      } else if (needsVerification && verificationToken && typeof verificationEmail === 'string') {
+        setVerification({ email: verificationEmail, token: verificationToken, codeSent: result.codeSent })
       } else if (response.status === 400 && typeof result?.message === 'string') {
         setRequestError(result.message)
       } else {
@@ -135,12 +150,8 @@ function App() {
         <div className="auth-content">
           {accessToken ? (
             <AccountPanel token={accessToken} onSignOut={signOut} />
-          ) : accountEmail ? (
-            <div className="confirmation">
-              <h1 ref={heading} tabIndex={-1}>Account created</h1>
-              <p>Your Colinko account is registered with <strong>{accountEmail}</strong>.</p>
-              <p className="auth-switch"><a href="/login">Sign in</a></p>
-            </div>
+          ) : verification ? (
+            <VerificationForm {...verification} onVerified={finishVerification} />
           ) : (
             <>
               <h1 ref={heading} tabIndex={-1}>{pageTitle}</h1>

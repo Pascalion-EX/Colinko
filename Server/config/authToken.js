@@ -2,7 +2,8 @@ import jwt from "jsonwebtoken";
 
 const algorithm = "HS256";
 const issuer = "colinko";
-const audience = "colinko-api";
+const accessAudience = "colinko-api";
+const emailVerificationAudience = "colinko-email-verification";
 
 export function getJwtSecret() {
   const secret = process.env.JWT_SECRET?.trim();
@@ -14,7 +15,7 @@ export function getJwtSecret() {
   return secret;
 }
 
-export function signAccessToken(userId) {
+function signToken(userId, audience) {
   return jwt.sign({}, getJwtSecret(), {
     algorithm,
     issuer,
@@ -24,7 +25,7 @@ export function signAccessToken(userId) {
   });
 }
 
-export function verifyAccessToken(token) {
+function verifyToken(token, audience) {
   const secret = getJwtSecret();
 
   try {
@@ -32,4 +33,20 @@ export function verifyAccessToken(token) {
   } catch {
     return null;
   }
+}
+
+export function signAccessToken(userId) {
+  return signToken(userId, accessAudience);
+}
+
+export function verifyAccessToken(token) {
+  return verifyToken(token, accessAudience);
+}
+
+export function signEmailVerificationToken(userId) {
+  return signToken(userId, emailVerificationAudience);
+}
+
+export function verifyEmailVerificationToken(token) {
+  return verifyToken(token, emailVerificationAudience);
 }

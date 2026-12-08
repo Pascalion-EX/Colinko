@@ -30,6 +30,7 @@ function getTransporter() {
     auth: { user, pass },
     connectionTimeout: 10_000,
     greetingTimeout: 10_000,
+    socketTimeout: 15_000,
   }, {
     from: process.env.SMTP_FROM?.trim() || user,
   });

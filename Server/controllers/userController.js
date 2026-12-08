@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
-import { signAccessToken } from "../config/authToken.js";
+import { signAccessToken, signEmailVerificationToken } from "../config/authToken.js";
 import UserModel from "../models/UserModel.js";
+import { sendAccountVerificationCode } from "./emailVerificationController.js";
 
 const emailCollation = { locale: "en", strength: 2 };
 const passwordRounds = 12;
@@ -62,7 +63,7 @@ export async function registerUser(req, res) {
     email,
     password: await bcrypt.hash(password, passwordRounds),
   });
-  const token = signAccessToken(user._id);
+  const verificationToken = signEmailVerificationToken(user._id);
 
   try {
     await user.save();
@@ -74,7 +75,13 @@ export async function registerUser(req, res) {
     throw error;
   }
 
-  return res.status(201).json({ success: true, token, userData: userData(user) });
+  const delivery = await sendAccountVerificationCode(user._id);
+  return res.status(201).json({
+    success: true,
+    verificationToken,
+    codeSent: delivery === "sent",
+    userData: userData(user),
+  });
 }
 
 export async function loginUser(req, res) {
@@ -88,6 +95,16 @@ export async function loginUser(req, res) {
   const user = await findUserForLogin(email);
   if (!user?.password || !(await bcrypt.compare(password, user.password))) {
     return res.status(401).json({ success: false, message: "Invalid email or password." });
+  }
+
+  if (user.isAccountVerified !== true) {
+    return res.status(403).json({
+      success: false,
+      code: "EMAIL_VERIFICATION_REQUIRED",
+      message: "Verify your email address first.",
+      email: user.email,
+      verificationToken: signEmailVerificationToken(user._id),
+    });
   }
 
   const token = signAccessToken(user._id);

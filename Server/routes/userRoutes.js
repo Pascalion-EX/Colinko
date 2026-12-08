@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { getUserData, loginUser, registerUser, updateUserName } from "../controllers/userController.js";
-import { authenticate } from "../middleware/auth.js";
+import { resendEmailVerification, verifyEmail } from "../controllers/emailVerificationController.js";
+import { authenticate, authenticateEmailVerification } from "../middleware/auth.js";
 
 const userRoutes = Router();
 
@@ -11,6 +12,8 @@ userRoutes.use((req, res, next) => {
 
 userRoutes.post("/register", registerUser);
 userRoutes.post("/login", loginUser);
+userRoutes.post("/verify-email", authenticateEmailVerification, verifyEmail);
+userRoutes.post("/resend-verification", authenticateEmailVerification, resendEmailVerification);
 userRoutes.get("/me", authenticate, getUserData);
 userRoutes.patch("/me/name", authenticate, updateUserName);
 

@@ -224,15 +224,39 @@
   font-size: 0.9375rem;
 }
 
-.auth-switch a {
+.auth-switch :is(a, button) {
   color: var(--color-burnt-orange);
   font-weight: 650;
   text-decoration: underline;
   text-underline-offset: 0.16em;
 }
 
-.auth-switch a:hover {
+.auth-switch :is(a, button:not(:disabled)):hover {
   color: var(--color-burnt-orange-deep);
+}
+
+.verification-form {
+  margin-block-start: 1.5rem;
+}
+
+.verification-code {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.18em;
+}
+
+.verification-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+}
+
+.verification-actions button {
+  cursor: pointer;
+}
+
+.verification-actions button:disabled {
+  color: var(--color-ink-muted);
+  cursor: wait;
 }
 
 .account-action {

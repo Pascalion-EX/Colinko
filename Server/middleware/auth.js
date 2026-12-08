@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { verifyAccessToken } from "../config/authToken.js";
+import { verifyAccessToken, verifyEmailVerificationToken } from "../config/authToken.js";
 import UserModel from "../models/UserModel.js";
 
 function unauthorized(res) {
@@ -9,27 +9,43 @@ function unauthorized(res) {
   });
 }
 
-export async function authenticate(req, res, next) {
+function tokenSubject(req, verifyToken) {
   const token = req.get("Authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
+  const claims = token && verifyToken(token);
+  return Number.isFinite(claims?.exp) && mongoose.isObjectIdOrHexString(claims?.sub)
+    ? claims.sub
+    : null;
+}
 
-  if (!token) {
+export async function authenticate(req, res, next) {
+  const userId = tokenSubject(req, verifyAccessToken);
+  if (!userId) {
     return unauthorized(res);
   }
 
-  const claims = verifyAccessToken(token);
-  if (!Number.isFinite(claims?.exp) || !mongoose.isObjectIdOrHexString(claims?.sub)) {
-    return unauthorized(res);
-  }
-
-  const user = await UserModel.findById(claims.sub)
+  const user = await UserModel.findById(userId)
     .select("name email role isAccountVerified isMember");
 
   if (!user) {
     return unauthorized(res);
   }
 
+  if (user.isAccountVerified !== true) {
+    return res.status(403).json({ success: false, message: "Verify your email address first." });
+  }
+
   req.user = user;
   req.userId = user._id;
+  next();
+}
+
+export function authenticateEmailVerification(req, res, next) {
+  const userId = tokenSubject(req, verifyEmailVerificationToken);
+  if (!userId) {
+    return unauthorized(res);
+  }
+
+  req.verificationUserId = userId;
   next();
 }
 
